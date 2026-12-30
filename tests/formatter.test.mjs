@@ -295,6 +295,26 @@ test('keeps self-closing tags at the end of their line when wrapping', () => {
 });
 // self-closing tag spacing tests
 
+test('uses the configured indent width for both nesting and text wrapping', () => {
+	// The paragraph is 78 columns wide: one tab fits but four spaces do not.
+	const text = 'x'.repeat(69);
+	const xml = `<div> <p> ${text} </p> </div>`;
+	const tabs = `<div>\n\t<p> ${text} </p>\n</div>`;
+	const spaces = `<div>\n    <p>\n        ${text}\n    </p>\n</div>`;
+
+	assert.equal(new Formatter().format(xml), tabs);
+	assert.equal(new Formatter({ indent: '\t' }).format(xml), tabs);
+	const formatter = new Formatter({ indent: '    ' });
+	assert.equal(formatter.format(xml), spaces);
+	assert.equal(formatter.format(spaces), spaces);
+});
+
+test('rejects empty or non-indentation strings', () => {
+	for (const indent of ['', 'x', ' \n', null, 2]) {
+		assert.throws(() => new Formatter({ indent }), TypeError);
+	}
+});
+
 // wrapping tests
 test('wraps a group that only exceeds the width because of its indentation', () => {
 	// <d> is 78 characters wide and starts after 3 tabs
