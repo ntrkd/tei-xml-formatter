@@ -97,6 +97,15 @@ let formattedText = texfmt.format(unformattedXML);
 console.log(formattedText);
 ```
 
+By default, `new Formatter()` indents each level with one tab. Pass a non-empty string of spaces or tabs as `indent` to change it for that instance:
+
+```js
+const twoSpaces = new Formatter({ indent: '  ' });
+console.log(twoSpaces.format(unformattedXML));
+```
+
+Each space or tab counts as one column when deciding where to wrap.
+
 ## Algorithm
 
 ### TL;DR

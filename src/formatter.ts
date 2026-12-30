@@ -27,7 +27,6 @@ const PLACEHOLDER_LAST = 0xF8FF;
 const PLACEHOLDER_PATTERN = /[-]/g;
 
 const MAX_WDITH = 80;
-const INDENT_UNIT = '\t';
 const NEWLINE = '\n';
 // Self-closing tags that end their line when there is a space next to them
 const LINE_END_TAGS = ['lb'];
@@ -47,11 +46,16 @@ export type FormatterErrorType = FormatterErrorCode;
 
 export class Formatter {
     private saxes: SaxesParser;
+    private readonly indent: string;
     // Placeholder character -> the reference it replaced, as written in the source
     private references = new Map<string, string>();
     private lineEndTags = new Set(LINE_END_TAGS);
 
-    constructor() {
+    constructor({ indent = '\t' }: { indent?: string } = {}) {
+        if (typeof indent !== 'string' || indent.length === 0 || /[^ \t]/.test(indent)) {
+            throw new TypeError('indent must be a non-empty string of spaces or tabs');
+        }
+        this.indent = indent;
         this.saxes = new SaxesParser();
     }
 
@@ -330,8 +334,9 @@ export class Formatter {
         for (const child of node.nodes) {
             if (child instanceof SpaceOrLine && (wrap || child.forced)) {
                 indentLevel = child.beforeClose ? groupIndent : childIndent;
-                output += NEWLINE + INDENT_UNIT.repeat(indentLevel);
-                column = indentLevel;
+                const padding = this.indent.repeat(indentLevel);
+                output += NEWLINE + padding;
+                column = padding.length;
             } else {
                 const [text, endIndentLevel] = this.renderNode(child, indentLevel, column);
                 output += text;
@@ -389,8 +394,9 @@ export class Formatter {
 
             if (newLine) {
                 indentLevel = item === beforeClose ? groupIndent : childIndent;
-                output += NEWLINE + INDENT_UNIT.repeat(indentLevel);
-                column = indentLevel;
+                const padding = this.indent.repeat(indentLevel);
+                output += NEWLINE + padding;
+                column = padding.length;
             } else {
                 output += ' ';
                 column += item.width();
