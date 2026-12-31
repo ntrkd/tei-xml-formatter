@@ -103,6 +103,10 @@ export class Formatter {
         return text.replace(PLACEHOLDER_PATTERN, (char) => this.references.get(char) ?? char);
     }
 
+    private preservesSpace(parent: ParentNode | null): boolean {
+        return parent instanceof TagNode && parent.preserveSpace;
+    }
+
     /**
      * Whether a code point matches the Char production of the XML spec
      * @param codePoint Code point to check
@@ -217,6 +221,13 @@ export class Formatter {
                 ([name, value]) => [name, this.restoreReferences(value.replaceAll('"', '&quot;'))],
             ));
             const node: TagNode = new TagNode(tag.name, tag.isSelfClosing, attributes, undefined, parent);
+            // Read the value of character references without changing how the attribute is written.
+            const space = attributes['xml:space']?.replace(REFERENCE_PATTERN, (ref, hex, decimal) => {
+                if (hex !== undefined) return String.fromCodePoint(parseInt(hex, 16));
+                if (decimal !== undefined) return String.fromCodePoint(parseInt(decimal, 10));
+                return ref;
+            });
+            node.preserveSpace = space === 'preserve' || (space !== 'default' && this.preservesSpace(parent));
             parent.children.push(node);
             if (!tag.isSelfClosing) {
                 stack.push(node);
@@ -235,11 +246,17 @@ export class Formatter {
 
         this.saxes.on("text", (text) => {
             // References are restored first so whitespace written as a character reference is not collapsed
-            text = this.restoreReferences(text).replace(/[\n\t ]+/g, ' ');
+            text = this.restoreReferences(text);
 
             if (text !== "") {
                 const parent: ParentNode | undefined = stack[stack.length - 1];
                 this.assert(!!parent, FormatterErrorCode.ParentStackEmpty, "Expected element in ParentNode stack but was empty");
+                if (this.preservesSpace(parent)) {
+                    parent.children.push(new TextNode(text, parent));
+                    return;
+                }
+
+                text = text.replace(/[\n\t ]+/g, ' ');
                 const previousNode: ASTNode | undefined = parent.children[parent.children.length - 1];
 
                 if (previousNode instanceof TextNode) {
@@ -498,6 +515,9 @@ export class Formatter {
                 const closeText = `</${focus.name}>`;
                 stackTop.nodes.push(new Text(closeText));
                 fmtStack.pop();
+            } else if (focus instanceof TextNode && this.preservesSpace(focus.parent)) {
+                // A single literal keeps spaces from turning into line breaks during reflow.
+                stackTop.nodes.push(new Text(focus.text));
             } else if (focus instanceof TextNode) {
                 // Text only appears in flowing groups, where it can break between any two words
                 focus.text.split(' ').forEach((word, i) => {
@@ -602,7 +622,8 @@ export class Formatter {
                         }
 
                         // Self-closing tags (<lb/>, <pb/>, ...) mark a position in the text, a space carried before one changes the text
-                        if (leftPropogation.focus instanceof TagNode && !leftPropogation.focus.selfClosing) {
+                        if (leftPropogation.focus instanceof TagNode && !leftPropogation.focus.selfClosing
+                            && !this.preservesSpace(leftPropogation.focus.parent)) {
                             // if no space node to left, insert space node then goPrevious
 
                             const peekPrev = zip.peekPrevious(leftPropogation);
@@ -654,6 +675,11 @@ export class Formatter {
                                 break;
                             }
 
+                            // A default-mode child must not introduce spaces in its preserved parent.
+                            if (this.preservesSpace(parentTag.zipper.focus.parent)) {
+                                currentNode.propogateRight = true;
+                                break;
+                            }
                             const nextSibling = zip.goRight(parentTag.zipper);
                             // next node must not be SpacingNode
                             if (nextSibling.success && !(nextSibling.zipper.focus instanceof SpacingNode) || !nextSibling.success) {

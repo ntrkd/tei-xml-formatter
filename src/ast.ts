@@ -63,6 +63,8 @@ export class TagNode extends BaseParentNode {
     name: string;
     selfClosing: boolean;
     attributes: Record<string, string>;
+    // Effective xml:space mode, including inheritance from the enclosing tag.
+    preserveSpace = false;
 
     constructor(
         name: string,

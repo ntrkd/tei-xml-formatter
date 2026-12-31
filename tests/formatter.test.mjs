@@ -32,6 +32,37 @@ test('collapses whitespace runs inside text nodes', () => {
 	assert.equal(formatted, '<p>Hello world</p>');
 });
 
+test('xml:space="preserve" keeps whitespace in text and descendant elements', () => {
+	const xml = '<p xml:space="preserve">  詩\n\t<hi>  a   b  </hi>\t<lb />  &amp;  </p>';
+	const formatter = new Formatter();
+
+	assert.equal(formatter.format(xml), xml);
+	assert.equal(formatter.format('<p>one   two</p>'), '<p>one two</p>');
+});
+
+test('preserved text is not reflowed inside a wrapping paragraph', () => {
+	const inline = '<hi xml:space="preserve">' + 'long  line '.repeat(10) + '</hi>';
+	const xml = '<p>before' + inline + 'after</p>';
+	const formatter = new Formatter();
+
+	const formatted = formatter.format(xml);
+	assert.equal(formatted, xml);
+	assert.equal(formatter.format(formatted), formatted);
+});
+
+test('xml:space="default" resets formatting without carrying spaces into preserved content', () => {
+	const xml = '<p xml:space="preserve">A<hi xml:space="default">  B   C  </hi>D  E</p>';
+	const expected = '<p xml:space="preserve">A<hi xml:space="default"> B C </hi>D  E</p>';
+
+	assert.equal(new Formatter().format(xml), expected);
+});
+
+test('reads character references in xml:space without rewriting the attribute', () => {
+	const xml = '<p xml:space="pre&#x73;erve">  A<hi xml:space="def&#97;ult">B   C</hi></p>';
+
+	assert.equal(new Formatter().format(xml), xml.replace('B   C', 'B C'));
+});
+
 test('throws FormatterError with parser code for invalid XML', () => {
 	assert.throws(
 		() => new Formatter().format('<p>broken'),
